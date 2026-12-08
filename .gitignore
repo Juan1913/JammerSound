@@ -1,0 +1,9 @@
+.DS_Store
+*.o
+*.pyc
+__pycache__/
+*.aux
+*.log
+*.synctex.gz
+build/
+.vscode/

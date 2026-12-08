@@ -1,0 +1,315 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{geometry}
+\usepackage{siunitx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{cite}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\geometry{margin=2.5cm}
+\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+
+\title{\textbf{JammerSound: Intervención multi-vector de bocinas no autorizadas}\\
+\large Un estudio físico y matemático de cuatro capas de ataque acústico}
+
+\author{Persona A \and Persona B \\ \small Ingeniería Física y Telecomunicaciones}
+
+\date{\today}
+
+\newtheorem{theorem}{Teorema}
+\newtheorem{lemma}[theorem]{Lema}
+\newtheorem{proposition}[theorem]{Proposición}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definición}
+\newtheorem{example}[theorem]{Ejemplo}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Se presenta un sistema integrado de cuatro vectores físicamente independientes para la intervención de bocinas no autorizadas, cada uno atacando una capa distinta de la cadena de reproducción acústica: protocolo inalámbrico (Bluetooth A2DP), cable eléctrico (acoplamiento inductivo de campo cercano), aire (haz paramétrico ultrasónico con cancelación e inyección) y cavidad mecánica (resonancia de Helmholtz). Para cada vector se deriva el modelo matemático desde primeros principios, se valida numéricamente y se construye un prototipo experimental. El sistema se complementa con un módulo de detección y clasificación automática que selecciona el vector óptimo según el tipo de bocina detectado. Se reportan métricas cuantitativas de eficacia y se discuten las mitigaciones defensivas correspondientes a cada vector.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%% ============================================================
+\section{Introducción y motivación}
+\label{sec:intro}
+
+Las bocinas modernas operan en cuatro modalidades fundamentales: emparejamiento inalámbrico Bluetooth, conexión cableada a una fuente analógica, conversión electroacústica en cono de altavoz, y carga mecánica en cabinete con resonancia diseñada. Cada una de estas modalidades constituye una capa física distinta del sistema completo de reproducción, y cada una presenta una superficie de ataque característica que puede ser explotada con principios físicos diferentes.
+
+Este trabajo presenta JammerSound, un sistema multi-vector que demuestra y caracteriza cuatro técnicas de intervención —una por cada capa— bajo la hipótesis unificadora de que es posible introducir audio arbitrario o ruido en una bocina ajena, sin acceso físico al equipo víctima.
+
+%% ============================================================
+\section{Marco teórico unificado}
+\label{sec:teoria}
+
+\subsection{Acústica lineal: propagación y atenuación}
+\label{sec:teoria-acustica}
+
+La ecuación de onda acústica en un medio homogéneo e isótropo se obtiene de la conservación de masa, la ecuación de Euler y la relación constitutiva adiabática:
+\begin{equation}
+\nabla^2 p - \frac{1}{c_0^2}\frac{\partial^2 p}{\partial t^2} = 0
+\label{eq:wave}
+\end{equation}
+donde $p(\mathbf{r}, t)$ es la presión acústica y $c_0 \approx \SI{343}{m/s}$ es la velocidad del sonido en aire a \SI{20}{\celsius}. La solución armónica $p(\mathbf{r}, t) = P(\mathbf{r})e^{j\omega t}$ reduce \eqref{eq:wave} a la ecuación de Helmholtz:
+\begin{equation}
+\nabla^2 P + k^2 P = 0, \quad k = \omega/c_0
+\label{eq:helmholtz}
+\end{equation}
+
+El nivel de presión sonora (SPL, \emph{Sound Pressure Level}) se define respecto a la presión de referencia $p_0 = \SI{20}{\micro\pascal}$:
+\begin{equation}
+L_p = 20\log_{10}\!\left(\frac{p_{rms}}{p_0}\right) \quad [\mathrm{dB\,SPL}]
+\label{eq:spl}
+\end{equation}
+
+\paragraph{Transmisión por muro: ley de masa.}
+Para una pared homogénea de masa superficial $m$ (\si{kg/m^2}), la pérdida por transmisión a incidencia normal y frecuencia $f$ está dada por:
+\begin{equation}
+TL(f) = 20\log_{10}\!\left(\frac{\pi f m}{\rho_0 c_0}\right)
+\label{eq:masslaw}
+\end{equation}
+
+Esta dependencia $\propto f$ explica por qué los muros actúan como filtros pasa-bajos, transmitiendo predominantemente las componentes de baja frecuencia de la fuente ruidosa.
+
+\subsection{Acústica no-lineal: Westervelt y KZK}
+\label{sec:teoria-nolineal}
+
+\emph{[Esta sección será expandida en Fase 1.2 por Persona B. Contendrá la derivación de la ecuación de Westervelt a partir de las ecuaciones de Navier-Stokes y la conservación de la energía, y su reducción a la forma de Khokhlov-Zabolotskaya-Kuznetsov (KZK) para haces colimados.]}
+
+La forma paraxial KZK se escribe:
+\begin{equation}
+\frac{\partial^2 p}{\partial z \partial \tau} = \frac{c_0}{2}\nabla_\perp^2 p + \frac{\delta}{2c_0^3}\frac{\partial^3 p}{\partial \tau^3} + \frac{\beta}{2\rho_0 c_0^3}\frac{\partial^2 p^2}{\partial \tau^2}
+\label{eq:kzk}
+\end{equation}
+
+donde $\beta \approx 1.2$ es el coeficiente de no-linealidad del aire, $\delta$ la difusividad sónica, y $\tau = t - z/c_0$ el tiempo retardado.
+
+\subsection{Electromagnetismo de campo cercano}
+\label{sec:teoria-em}
+
+En el régimen cuasi-estático ($r \ll \lambda$), donde $r$ es la distancia bobina--cable víctima y $\lambda$ la longitud de onda electromagnética, el acoplamiento se modela mediante inducción mutua. Partiendo de la ley de Biot-Savart, el campo magnético de una bobina circular de $N$ vueltas y radio $a$ con corriente $I_{tx}$ en su eje a distancia $z$ es:
+\begin{equation}
+B_z(z) = \frac{\mu_0 N I_{tx} a^2}{2(a^2 + z^2)^{3/2}}
+\label{eq:biotsavart}
+\end{equation}
+
+La inductancia mutua $M$ entre la bobina emisora y un segmento de cable de longitud $\ell$ cercano se aproxima por:
+\begin{equation}
+M \approx \frac{\mu_0 N A \ell}{2\pi r^2} \cdot \cos\theta
+\label{eq:mutual}
+\end{equation}
+donde $A = \pi a^2$, $r$ es la distancia perpendicular bobina-cable y $\theta$ el ángulo de orientación. El voltaje inducido en el cable víctima por una corriente $I_{tx}(t)$ es:
+\begin{equation}
+V_{ind}(t) = -M\frac{dI_{tx}}{dt}
+\label{eq:vind}
+\end{equation}
+
+Para una corriente modulada en amplitud $I_{tx}(t) = I_0[1 + m\cdot s(t)]\cos(2\pi f_c t)$:
+\begin{equation}
+V_{ind}(t) = M I_0 \cdot 2\pi f_c \cdot [1 + m\cdot s(t)] \sin(2\pi f_c t) + M I_0 m \dot{s}(t)\cos(2\pi f_c t)
+\label{eq:vind-am}
+\end{equation}
+
+donde el segundo término es típicamente despreciable cuando $f_c \gg$ ancho de banda de $s(t)$.
+
+\subsection{Demodulación no-lineal del amplificador víctima}
+\label{sec:teoria-volterra}
+
+\emph{[Esta sección será expandida en Fase 1.4. Contendrá la expansión de Volterra de orden 3 del amplificador clase D/AB, el aislamiento del término cuadrático y el cálculo de la ganancia de demodulación.]}
+
+El amplificador víctima exhibe una característica de transferencia no-lineal:
+\begin{equation}
+V_{out}(t) = a_1 V_{in}(t) + a_2 V_{in}^2(t) + a_3 V_{in}^3(t) + \mathcal{O}(V_{in}^4)
+\label{eq:volterra}
+\end{equation}
+
+Sustituyendo \eqref{eq:vind-am} en \eqref{eq:volterra} y aislando los términos en banda base (filtrados por el lazo de realimentación del amp):
+\begin{equation}
+V_{out, audio}(t) \approx \frac{a_2 M^2 I_0^2 m}{2}\cdot s(t)
+\label{eq:demod}
+\end{equation}
+
+Este es el resultado clave del Vector B: el audio modulante $s(t)$ aparece directamente en la salida del amplificador, escalado por la ganancia de demodulación $G_{demod} = a_2 M^2 I_0^2 / 2$.
+
+\subsection{Canal Bluetooth: AFH, GFSK y capacidad}
+\label{sec:teoria-bt}
+
+\emph{[Esta sección será expandida en Fase 1.5. Contendrá: descripción de Adaptive Frequency Hopping (79 canales, 1600 hops/s), modulación GFSK con BT $= 0.5$ y modulation index $h = 0.32$, BER analítica vs SNR, y capacidad de Shannon en presencia de jammer.]}
+
+La probabilidad de error de bit para GFSK no-coherente con detección óptima es aproximadamente:
+\begin{equation}
+P_e \approx \frac{1}{2}\exp\!\left(-\frac{E_b}{2N_0}\right)
+\label{eq:ber-gfsk}
+\end{equation}
+
+La capacidad del canal Bluetooth bajo jamming aditivo gaussiano es:
+\begin{equation}
+C = B\log_2\!\left(1 + \frac{S}{N + J}\right)
+\label{eq:shannon}
+\end{equation}
+
+\subsection{Filtrado adaptativo: LMS y FxLMS}
+\label{sec:teoria-fxlms}
+
+\emph{[Esta sección será expandida en Fase 1.6. Contendrá: derivación del algoritmo LMS por descenso de gradiente estocástico, extensión Filtered-X para sistemas con path secundario, prueba de convergencia en media cuadrática y cota de estabilidad del paso $\mu$.]}
+
+El algoritmo FxLMS actualiza el vector de pesos del filtro adaptativo:
+\begin{equation}
+\mathbf{w}(n+1) = \mathbf{w}(n) + \mu\, e(n)\, \hat{\mathbf{s}} * \mathbf{x}(n)
+\label{eq:fxlms}
+\end{equation}
+donde $\hat{\mathbf{s}}$ es el modelo del path secundario (función de transferencia desde la salida del altavoz hasta el micrófono de error). La condición de estabilidad es:
+\begin{equation}
+0 < \mu < \frac{2}{\lambda_{max}\, N}
+\end{equation}
+con $\lambda_{max}$ el mayor autovalor de la matriz de autocorrelación de la señal de referencia y $N$ la longitud del filtro.
+
+\subsection{Solución de Berktay para haz paramétrico}
+\label{sec:teoria-berktay}
+
+Partiendo de \eqref{eq:kzk} y considerando un haz colimado de radio $a$ con presión primaria modulada en amplitud:
+\begin{equation}
+p_1(z=0, t) = P_0\cdot E(t)\cos(\omega_c t)
+\end{equation}
+
+donde $E(t) \in [0, 1]$ es la envolvente modulante y $\omega_c \gg$ ancho de banda audio, Berktay (1965) demostró que en campo lejano y bajo absorción dominante, la presión audible demodulada se aproxima por:
+\begin{equation}
+\boxed{
+p_{audio}(z, t) \approx \frac{\beta\, P_0^2\, a^2}{16\,\rho_0\, c_0^4\,\alpha\, z}\cdot \frac{\partial^2 E^2(t - z/c_0)}{\partial t^2}
+}
+\label{eq:berktay}
+\end{equation}
+
+donde $\alpha$ es el coeficiente de absorción ultrasónica del aire a la frecuencia portadora.
+
+\paragraph{Implicación: pre-distorsión obligatoria.}
+La ecuación \eqref{eq:berktay} establece que la salida audible es proporcional a la segunda derivada del cuadrado de la envolvente. Para obtener una salida proporcional al audio deseado $s(t)$, el sistema debe pre-distorsionar la envolvente:
+\begin{equation}
+E(t) = \sqrt{1 + m\cdot s(t)}, \quad m \in (0, 1)
+\label{eq:berktay-predistortion}
+\end{equation}
+
+\paragraph{Verificación.}
+Sustituyendo \eqref{eq:berktay-predistortion} en \eqref{eq:berktay}:
+\begin{equation}
+E^2(t) = 1 + m\cdot s(t) \implies \frac{\partial^2 E^2}{\partial t^2} = m\cdot \ddot{s}(t)
+\end{equation}
+lo cual implica que $p_{audio}$ es proporcional a $\ddot{s}(t)$. La doble integración intrínseca del oído (o un filtro de compensación previo) recupera $s(t)$.
+
+\subsection{Resonancia de Helmholtz}
+\label{sec:teoria-helmholtz}
+
+\emph{[Esta sección será expandida en Fase 1.8.]}
+
+La frecuencia de resonancia de una cavidad de Helmholtz (cabinete bass-reflex) con volumen $V$, puerto de área $A$ y longitud efectiva $L_{eff} = L_{port} + 1.7\sqrt{A/\pi}$:
+\begin{equation}
+f_H = \frac{c_0}{2\pi}\sqrt{\frac{A}{V\cdot L_{eff}}}
+\label{eq:helmholtz-freq}
+\end{equation}
+
+El factor de calidad $Q$ del resonador determina el ancho de banda de excitación efectivo.
+
+\subsection{Predicción lineal LPC}
+\label{sec:teoria-lpc}
+
+\emph{[Sección a expandir en Fase 1.9. Yule-Walker, horizonte de predicción para compensar latencia en Vector C.]}
+
+\subsection{Localización con array de micrófonos}
+\label{sec:teoria-array}
+
+\emph{[Sección a expandir en Fase 1.10. TDOA, GCC-PHAT, factor de array, cota de Cramér-Rao.]}
+
+%% ============================================================
+\section{Simulación numérica}
+\label{sec:sim}
+
+\emph{[Esta sección compilará los resultados de las simulaciones de Fase 2. Cada subsección referenciará un notebook Jupyter del directorio \texttt{sim/}.]}
+
+\subsection{Validación de la ley de masa y propagación}
+\subsection{Solución KZK y validación de Berktay}
+\subsection{Modelo SPICE del amplificador y demodulación AM}
+\subsection{Canal Bluetooth bajo jamming}
+\subsection{Convergencia de FxLMS}
+\subsection{Predictor LPC para audio musical}
+\subsection{Identificación de resonancia Helmholtz}
+
+%% ============================================================
+\section{Vector A — Bluetooth A2DP Override}
+\label{sec:vectorA}
+
+\emph{[Capítulo a desarrollar en Fase 3. Reconocimiento, implementación, mediciones de tiempo a hijack, distancia, repetibilidad.]}
+
+%% ============================================================
+\section{Vector B — Inducción electromagnética}
+\label{sec:vectorB}
+
+\emph{[Capítulo a desarrollar en Fase 4. Construcción de generador AM, amplificador clase E, bobina emisora, experimento de inducción al cable víctima, barridos paramétricos (distancia, frecuencia, potencia, blindaje), variantes de payload.]}
+
+%% ============================================================
+\section{Vector C — Paramétrico activo con cancelación e inyección}
+\label{sec:vectorC}
+
+\emph{[Capítulo a desarrollar en Fase 5. Construcción del array US, electrónica de driving, pre-distorsión Berktay en Teensy, mic de referencia direccional, FxLMS para cancelación, suma con mensaje inyectado, validación de cancelación e inyección simultánea.]}
+
+%% ============================================================
+\section{Vector D — Resonancia de Helmholtz}
+\label{sec:vectorD}
+
+\emph{[Capítulo a desarrollar en Fase 6. Algoritmo de identificación por barrido, activación de tono resonante, medición de THD inducida en víctima.]}
+
+%% ============================================================
+\section{Detección y clasificación automática}
+\label{sec:deteccion}
+
+\emph{[Capítulo a desarrollar en Fase 7. Array de micrófonos MEMS, estimación de SPL y AoA, clasificador de tipo de víctima, lógica de selección de vector.]}
+
+%% ============================================================
+\section{Integración del sistema}
+\label{sec:integracion}
+
+\emph{[Capítulo a desarrollar en Fase 8. Arquitectura final, comunicación entre módulos, interfaz de usuario, failsafes.]}
+
+%% ============================================================
+\section{Resultados consolidados y análisis comparativo}
+\label{sec:resultados}
+
+\emph{[Capítulo a desarrollar en Fase 9. Tabla comparativa de eficacia entre los 4 vectores, análisis de cobertura del espacio de bocinas, robustez ante variación de condiciones.]}
+
+%% ============================================================
+\section{Discusión: mitigaciones defensivas}
+\label{sec:defensa}
+
+\emph{[Capítulo a desarrollar en Fase 9. Para cada vector documentar las contramedidas: cifrado BT robusto, cables blindados con ferritas, detectores ultrasónicos, cabinetes con damping crítico.]}
+
+%% ============================================================
+\section{Consideraciones éticas y regulatorias}
+\label{sec:etica}
+
+Todos los experimentos descritos en este trabajo se realizaron exclusivamente sobre equipos propios del laboratorio del equipo de investigación. Las emisiones de radiofrecuencia se mantuvieron dentro de los límites de potencia y banda permitidos por la normativa local. Ningún dispositivo perteneciente a terceros fue atacado.
+
+El propósito explícito de este trabajo es académico: clasificar y caracterizar las superficies de ataque acústicas y electromagnéticas con rigor físico, para informar el diseño de mitigaciones defensivas. El sistema integrado JammerSound no se distribuirá ni operará fuera del entorno de investigación.
+
+%% ============================================================
+\section{Conclusiones y trabajo futuro}
+\label{sec:conclusiones}
+
+\emph{[Capítulo a desarrollar en Fase 9.]}
+
+%% ============================================================
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
